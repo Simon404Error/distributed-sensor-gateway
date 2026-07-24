@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sensor Gateway Monitor</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #1a1d27;
+    --border: #2a2d3a;
+    --text: #c8ccd4;
+    --dim: #6b7080;
+    --accent: #4f8cff;
+    --green: #34d399;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --purple: #a78bfa;
+    --cyan: #22d3ee;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 24px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.3px;
+  }
+  header .status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  header .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--green);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 12px;
+    padding: 16px 24px;
+  }
+  .stat-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 14px 18px;
+  }
+  .stat-card .label {
+    font-size: 11px;
+    text-transform: uppercase;
+    color: var(--dim);
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+  }
+  .stat-card .value {
+    font-size: 26px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .charts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+    gap: 16px;
+    padding: 0 24px 24px;
+  }
+  .chart-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+  }
+  .chart-panel h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dim);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .chart-panel canvas {
+    width: 100%;
+    height: 200px;
+  }
+  .device-table-wrap {
+    padding: 0 24px 24px;
+  }
+  .device-table-panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .device-table-panel h3 {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--dim);
+    padding: 14px 18px 0;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 8px;
+  }
+  th, td {
+    padding: 8px 18px;
+    text-align: left;
+    font-size: 13px;
+  }
+  th {
+    color: var(--dim);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--border);
+  }
+  tr:last-child td { border-bottom: none; }
+  .type-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .type-STM32 { background: rgba(79,140,255,0.15); color: var(--accent); }
+  .type-ESP8266 { background: rgba(167,139,250,0.15); color: var(--purple); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Sensor Gateway Monitor</h1>
+  <div class="status">
+    <span class="dot" id="status-dot"></span>
+    <span id="status-text">Connecting...</span>
+  </div>
+</header>
+
+<div class="stats-bar">
+  <div class="stat-card">
+    <div class="label">Active Devices</div>
+    <div class="value" id="stat-active" style="color:var(--green)">--</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Total Packets</div>
+    <div class="value" id="stat-packets" style="color:var(--accent)">--</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Data Volume</div>
+    <div class="value" id="stat-bytes" style="color:var(--cyan)">--</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">CRC Errors</div>
+    <div class="value" id="stat-crc" style="color:var(--yellow)">--</div>
+  </div>
+  <div class="stat-card">
+    <div class="label">Uptime</div>
+    <div class="value" id="stat-uptime" style="color:var(--dim)">--</div>
+  </div>
+</div>
+
+<div class="charts-grid">
+  <div class="chart-panel">
+    <h3>Temperature (°C)</h3>
+    <canvas id="chart-temp"></canvas>
+  </div>
+  <div class="chart-panel">
+    <h3>Humidity (%)</h3>
+    <canvas id="chart-hum"></canvas>
+  </div>
+  <div class="chart-panel">
+    <h3>Pressure (hPa)</h3>
+    <canvas id="chart-pres"></canvas>
+  </div>
+  <div class="chart-panel">
+    <h3>Gas (ppm)</h3>
+    <canvas id="chart-gas"></canvas>
+  </div>
+  <div class="chart-panel">
+    <h3>Vibration (m/s²)</h3>
+    <canvas id="chart-vib"></canvas>
+  </div>
+</div>
+
+<div class="device-table-wrap">
+  <div class="device-table-panel">
+    <h3>Active Device Sessions (Top 50)</h3>
+    <div style="overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th><th>Type</th><th>Sensor</th><th>Last Value</th><th>Packets</th>
+          </tr>
+        </thead>
+        <tbody id="device-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const API_BASE = (() => {
+  const saved = localStorage.getItem('gateway_api_base');
+  if (saved) return saved;
+  const p = new URLSearchParams(window.location.search);
+  const host = p.get('host') || window.location.hostname || '127.0.0.1';
+  const port = p.get('port') || '8080';
+  return `http://${host}:${port}`;
+})();
+
+localStorage.setItem('gateway_api_base', API_BASE);
+
+const MAX_HISTORY = 60;
+const sensorColors = {
+  temperature: 'rgba(255,107,107,0.8)',
+  humidity: 'rgba(79,140,255,0.8)',
+  pressure: 'rgba(34,211,238,0.8)',
+  gas: 'rgba(251,191,36,0.8)',
+  vibration: 'rgba(167,139,250,0.8)'
+};
+const sensorLabels = {
+  temperature: 'Temperature', humidity: 'Humidity',
+  pressure: 'Pressure', gas: 'Gas', vibration: 'Vibration'
+};
+
+function createChart(canvasId, label, color) {
+  const ctx = document.getElementById(canvasId).getContext('2d');
+  return new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        { label: `${label} Avg`, data: [], borderColor: color, backgroundColor: 'transparent', borderWidth: 2, pointRadius: 0, tension: 0.3 },
+        { label: `${label} Min`, data: [], borderColor: color.replace('0.8','0.3'), backgroundColor: 'transparent', borderWidth: 1, pointRadius: 0, borderDash: [4,4], tension: 0.3 },
+        { label: `${label} Max`, data: [], borderColor: color.replace('0.8','0.3'), backgroundColor: 'transparent', borderWidth: 1, pointRadius: 0, borderDash: [4,4], tension: 0.3 }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      scales: {
+        x: { display: false },
+        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#6b7080', font: { size: 10 } } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+}
+
+const charts = {
+  temperature: createChart('chart-temp', 'Temperature', sensorColors.temperature),
+  humidity: createChart('chart-hum', 'Humidity', sensorColors.humidity),
+  pressure: createChart('chart-pres', 'Pressure', sensorColors.pressure),
+  gas: createChart('chart-gas', 'Gas', sensorColors.gas),
+  vibration: createChart('chart-vib', 'Vibration', sensorColors.vibration)
+};
+
+function pushData(chart, avg, min, max) {
+  const time = new Date().toLocaleTimeString();
+  chart.data.labels.push(time);
+  chart.data.datasets[0].data.push(avg);
+  chart.data.datasets[1].data.push(min);
+  chart.data.datasets[2].data.push(max);
+  if (chart.data.labels.length > MAX_HISTORY) {
+    chart.data.labels.shift();
+    chart.data.datasets.forEach(d => d.data.shift());
+  }
+  chart.update('none');
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(2) + ' MB';
+}
+
+function formatUptime(sec) {
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return `${h}h ${m}m ${s}s`;
+}
+
+async function fetchStats() {
+  try {
+    const res = await fetch(`${API_BASE}/api/stats`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+
+    document.getElementById('stat-active').textContent = data.active_connections;
+    document.getElementById('stat-packets').textContent = data.total_packets.toLocaleString();
+    document.getElementById('stat-bytes').textContent = formatBytes(data.total_bytes);
+    document.getElementById('stat-crc').textContent = data.crc_errors.toLocaleString();
+    document.getElementById('stat-uptime').textContent = formatUptime(data.uptime_seconds);
+
+    document.getElementById('status-text').textContent = 'Connected';
+    document.getElementById('status-dot').style.background = 'var(--green)';
+
+    if (data.sensors) {
+      for (const [key, s] of Object.entries(data.sensors)) {
+        if (charts[key]) {
+          pushData(charts[key], s.avg, s.min, s.max);
+        }
+      }
+    }
+  } catch (e) {
+    document.getElementById('status-text').textContent = 'Disconnected';
+    document.getElementById('status-dot').style.background = 'var(--red)';
+  }
+}
+
+async function fetchDevices() {
+  try {
+    const res = await fetch(`${API_BASE}/api/devices`);
+    if (!res.ok) return;
+    const data = await res.json();
+    const tbody = document.getElementById('device-tbody');
+    tbody.innerHTML = data.devices.map(d => `
+      <tr>
+        <td>#${d.id}</td>
+        <td><span class="type-badge type-${d.type}">${d.type}</span></td>
+        <td>${d.sensor}</td>
+        <td>${typeof d.value === 'number' ? d.value.toFixed(3) : d.value}</td>
+        <td>${d.packets.toLocaleString()}</td>
+      </tr>
+    `).join('');
+  } catch (e) { /* ignore */ }
+}
+
+// Poll every 2 seconds
+setInterval(fetchStats, 2000);
+setInterval(fetchDevices, 5000);
+fetchStats();
+fetchDevices();
+</script>
+
+</body>
+</html>
