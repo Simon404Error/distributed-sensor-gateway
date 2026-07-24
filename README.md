@@ -1,85 +1,88 @@
-# Distributed Sensor Data Acquisition & Simulation Gateway
+# 分布式传感器数据采集与模拟网关
 
-Simulate 1000 virtual STM32/ESP8266 IoT devices sending sensor data through a custom high-efficiency binary protocol to a central gateway server, with a real-time monitoring dashboard.
+用 C++ 模拟 1000 个虚拟 STM32/ESP8266 物联网设备，通过自定义高效二进制协议向中心网关服务器发送传感器数据，并提供实时监控面板。
 
-## Architecture
+## 解决什么痛点
+
+物联网公司在测试服务器性能时，往往没有几百台真实设备可用。本项目**用软件创造硬件数据流**，让你在没有真实硬件的情况下，也能压测 IoT 平台的数据接入能力。
+
+## 架构
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│                 1000 Virtual Devices                 │
+│                 1000 个虚拟设备                       │
 │  ┌──────┐ ┌──────┐ ┌──────┐       ┌──────┐         │
-│  │Dev #1│ │Dev #2│ │Dev #3│  ...  │Dev#N │         │
+│  │设备#1│ │设备#2│ │设备#3│  ...  │设备#N│         │
 │  │STM32 │ │ESP8266│ │STM32 │       │ESP8266│        │
 │  └──┬───┘ └──┬───┘ └──┬───┘       └──┬───┘         │
 │     │        │        │              │              │
 │     └────────┴─────┬──┴──────────────┘              │
-│                    │ TCP (custom binary protocol)    │
+│                    │ TCP（自定义二进制协议）          │
 └────────────────────┼────────────────────────────────┘
                      │
               ┌──────▼──────┐
-              │   Gateway    │  epoll + edge-triggered
-              │   Server     │  Packet parsing + CRC16
+              │   网关服务器  │  epoll + 边缘触发
+              │             │  数据包解析 + CRC16校验
               └──────┬──────┘
                      │
          ┌───────────┼───────────┐
          │           │           │
     ┌────▼────┐ ┌───▼────┐ ┌───▼────┐
-    │JSON API │ │ Stats  │ │ Session│
-    │:8080    │ │ Engine │ │ Manager│
+    │JSON API │ │ 统计引擎│ │ 会话管理│
+    │:8080    │ │        │ │        │
     └────┬────┘ └────────┘ └────────┘
          │
     ┌────▼─────┐
-    │ Monitor  │  Browser dashboard
-    │ Dashboard│  Real-time charts
+    │ 实时监控  │  浏览器面板
+    │ 面板     │  折线图 + 设备表
     └──────────┘
 ```
 
-## Project Structure
+## 项目结构
 
 ```
 distributed-sensor-gateway/
-├── CMakeLists.txt              # Root build config
+├── CMakeLists.txt              # 根构建配置
 ├── common/
-│   └── logger.h                # Thread-safe logging
+│   └── logger.h                # 线程安全日志模块
 ├── protocol/
-│   ├── sensor_protocol.h       # Binary protocol definition
-│   └── sensor_protocol.cpp     # CRC16, serialize/deserialize
+│   ├── sensor_protocol.h       # 二进制协议定义
+│   └── sensor_protocol.cpp     # CRC16校验、序列化/反序列化
 ├── device_simulator/
-│   ├── virtual_device.h/cpp    # Per-device sensor simulation
-│   └── device_simulator.cpp    # Main: spawns 1000 devices
+│   ├── virtual_device.h/cpp    # 单设备传感器模拟
+│   └── device_simulator.cpp    # 主入口：批量启动1000个设备
 ├── gateway_server/
-│   ├── gateway_server.h/cpp    # Epoll TCP server + HTTP API
-│   └── main.cpp                # Entry point
+│   ├── gateway_server.h/cpp    # epoll TCP服务器 + HTTP API
+│   └── main.cpp                # 入口
 └── monitor/
-    └── dashboard.html          # Real-time monitoring panel
+    └── dashboard.html          # 实时监控面板
 ```
 
-## Custom Binary Protocol
+## 自定义二进制协议
 
-| Offset | Field       | Size  | Description              |
-|--------|-------------|-------|--------------------------|
-| 0      | magic       | 2 B   | Frame sync: `0xDEAD`    |
-| 2      | device_id   | 4 B   | Unique device identifier |
-| 6      | device_type | 1 B   | `0x10`=STM32, `0x20`=ESP8266 |
-| 7      | sensor_type | 1 B   | Sensor type enum         |
-| 8      | data_length | 2 B   | Payload bytes            |
-| 10     | timestamp   | 4 B   | Unix timestamp           |
-| 14     | checksum    | 2 B   | CRC16-CCITT of payload   |
-| 16     | payload     | N B   | Sensor-specific data     |
+| 偏移 | 字段        | 大小  | 说明                        |
+|------|------------|-------|----------------------------|
+| 0    | magic      | 2 字节 | 帧同步字：`0xDEAD`          |
+| 2    | device_id  | 4 字节 | 设备唯一标识                 |
+| 6    | device_type| 1 字节 | `0x10`=STM32, `0x20`=ESP8266 |
+| 7    | sensor_type| 1 字节 | 传感器类型枚举               |
+| 8    | data_length| 2 字节 | 载荷字节数                   |
+| 10   | timestamp  | 4 字节 | Unix 时间戳                  |
+| 14   | checksum   | 2 字节 | 载荷的 CRC16-CCITT 校验值    |
+| 16   | payload    | N 字节 | 传感器数据                   |
 
-**Sensor Types:**
-- `0x01` Temperature — float (Celsius)
-- `0x02` Humidity — float (%)
-- `0x03` Pressure — float (hPa)
-- `0x04` Vibration — 3× float (x, y, z m/s²)
-- `0x05` Gas — float (ppm)
+**传感器类型：**
+- `0x01` 温度 — float（摄氏度）
+- `0x02` 湿度 — float（%）
+- `0x03` 气压 — float（hPa）
+- `0x04` 振动 — 3× float（x, y, z 方向加速度 m/s²）
+- `0x05` 气体 — float（ppm）
 
-**Efficiency:** 16-byte header + 4-12 byte payload = **20-28 bytes per reading**.
-At ~0.33 readings/sec per device, 1000 devices = ~8 KB/s aggregate bandwidth.
+**传输效率：** 16 字节头部 + 4~12 字节载荷 = 每条数据 **20~28 字节**。以每设备每 3 秒一条计算，1000 台设备聚合带宽仅约 8 KB/s。
 
-## Building
+## 构建
 
-### Linux (target platform)
+### 目标平台：Linux
 
 ```bash
 mkdir build && cd build
@@ -87,45 +90,47 @@ cmake .. -DCMAKE_BUILD_TYPE=Release
 make -j$(nproc)
 ```
 
-### Dependencies
+### 依赖
 - CMake >= 3.16
-- C++17 compiler (GCC 9+ or Clang 10+)
+- C++17 编译器（GCC 9+ 或 Clang 10+）
 - pthreads
 
-## Running
+## 运行
 
-### 1. Start the Gateway Server
-
-```bash
-./build/gateway_server/gateway_server [tcp_port] [http_port]
-# Default: TCP 9000, HTTP 8080
-```
-
-### 2. Start the Device Simulator
+### 第一步：启动网关服务器
 
 ```bash
-./build/device_simulator/device_simulator 9000 [num_devices] [host]
-# Default: 1000 devices connecting to 127.0.0.1:9000
+./build/gateway_server/gateway_server [tcp端口] [http端口]
+# 默认：TCP 9000，HTTP 8080
 ```
 
-### 3. Open the Monitor Dashboard
+### 第二步：启动设备模拟器
 
-Open `monitor/dashboard.html` in a browser, or visit `http://localhost:8080`.
-The dashboard auto-connects to the gateway's JSON API and displays:
-- Real-time sensor charts (temperature, humidity, pressure, gas, vibration)
-- Active device count, packet throughput, data volume
-- Top 50 active device sessions
+```bash
+./build/device_simulator/device_simulator 9000 [设备数量] [主机地址]
+# 默认：1000 台设备，连接 127.0.0.1:9000
+```
 
-## Design Decisions
+### 第三步：打开监控面板
 
-- **Epoll edge-triggered** — handles 1000+ concurrent TCP connections with a single thread
-- **CRC16-CCITT** — lightweight integrity check, same polynomial used in Modbus
-- **Magic-byte frame sync** — robust against partial reads and buffer fragmentation
-- **Rolling window aggregation** — 100-sample sliding window per sensor type for moving avg/min/max
-- **Staggered device startup** — 50 devices per 200ms batch to avoid TCP SYN floods
-- **Realistic data generation** — Gaussian noise, diurnal temperature patterns, per-device calibration offsets
-- **TCP_NODELAY** — disables Nagle's algorithm for low-latency IoT data delivery
+浏览器打开 `monitor/dashboard.html`，或访问 `http://localhost:8080`。
 
-## License
+监控面板会自动连接网关的 JSON API，实时展示：
+- 5 个传感器类型的折线图（avg/min/max）
+- 活跃设备数、数据包吞吐量、数据总量
+- CRC 错误计数、运行时长
+- 前 50 个活跃设备的会话详情
+
+## 设计要点
+
+- **epoll 边缘触发** — 单线程处理 1000+ 并发 TCP 连接
+- **CRC16-CCITT** — 轻量级完整性校验，与 Modbus 使用相同的多项式
+- **Magic 字节帧同步** — 应对 TCP 粘包/半包，自动从损坏数据中恢复同步
+- **滑动窗口聚合** — 每种传感器类型维护 100 样本的滑动窗口，计算移动 avg/min/max
+- **分批启动设备** — 每批 50 台、间隔 200ms，避免 TCP SYN 洪水
+- **真实感数据生成** — 高斯噪声、昼夜温度波动、每设备独立校准偏移
+- **TCP_NODELAY** — 关闭 Nagle 算法，保证 IoT 数据的低延迟传输
+
+## 许可证
 
 MIT
